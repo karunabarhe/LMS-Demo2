@@ -1,0 +1,1154 @@
+Project Overview The Library Management System (LMS) is a hybrid software solution designed to manage library operations efficiently. It supports two main roles: Librarian – uses a desktop application built in Java (JavaFX). 
+Student – uses a web portal built in React.js. The backend is also developed in Java (Spring Boot or similar) and provides REST APIs for both frontends. It handles authentication, book management, borrow requests, fines, and notifications. 2. Key Features For Librarians (Java Desktop App) Manage borrow requests from students. View borrowed books with color-coded due-date status: 🟢 Green → 4+ days left 🟡 Yellow → Less than 2 days left 🔴 Red → Overdue Track fines of all students with status: Active / Overdue / Paid. Approve/reject borrow requests. View student wishlists. Send notifications to students about due dates or fines. For Students (React.js Web Portal) View borrowed books with color-coded due-date status. View personal fines (Active / Overdue / Paid). Request books to borrow. Add books to wishlist that are unavailable. Receive notifications about approaching due dates or overdue fines.EditLibrary Management System - Technical Specifications
+1. System Architecture
+1.1 Overview
+The Library Management System (LMS) is a hybrid three-tier application consisting of:
+
+Frontend Layer: Java Desktop Application (Librarian) + React.js Web Portal (Student)
+Backend Layer: Java Spring Boot REST API
+Data Layer: Relational Database (MySQL/PostgreSQL)
+
+1.2 Technology Stack
+Backend
+
+Framework: Spring Boot 3.x
+Language: Java 17+
+Security: Spring Security with JWT authentication
+ORM: Spring Data JPA / Hibernate
+Database: MySQL 8.0+ or PostgreSQL 14+
+Build Tool: Maven or Gradle
+API Documentation: SpringDoc OpenAPI (Swagger)
+
+Librarian Desktop Application
+
+Framework: JavaFX 17+
+Build Tool: Maven with JavaFX plugin
+HTTP Client: Apache HttpClient or Java HttpClient
+UI Components: JavaFX Controls, FXML for layouts
+
+Student Web Portal
+
+Framework: React 18+
+Language: JavaScript/TypeScript
+State Management: React Context API or Redux Toolkit
+HTTP Client: Axios
+UI Library: Material-UI, Ant Design, or TailwindCSS
+Build Tool: Vite or Create React App
+Routing: React Router v6
+
+
+2. Database Schema
+2.1 Entity Relationship Diagram
+Tables
+users
+- id (PK, BIGINT, AUTO_INCREMENT)
+- email (VARCHAR(255), UNIQUE, NOT NULL)
+- password_hash (VARCHAR(255), NOT NULL)
+- first_name (VARCHAR(100), NOT NULL)
+- last_name (VARCHAR(100), NOT NULL)
+- role (ENUM: 'LIBRARIAN', 'STUDENT', NOT NULL)
+- phone (VARCHAR(20))
+- status (ENUM: 'ACTIVE', 'SUSPENDED', 'INACTIVE')
+- created_at (TIMESTAMP)
+- updated_at (TIMESTAMP)
+students
+- id (PK, BIGINT, AUTO_INCREMENT)
+- user_id (FK → users.id, UNIQUE, NOT NULL)
+- student_id (VARCHAR(50), UNIQUE, NOT NULL)
+- department (VARCHAR(100))
+- enrollment_year (INT)
+- address (TEXT)
+librarians
+- id (PK, BIGINT, AUTO_INCREMENT)
+- user_id (FK → users.id, UNIQUE, NOT NULL)
+- employee_id (VARCHAR(50), UNIQUE, NOT NULL)
+- department (VARCHAR(100))
+books
+- id (PK, BIGINT, AUTO_INCREMENT)
+- isbn (VARCHAR(20), UNIQUE)
+- title (VARCHAR(255), NOT NULL)
+- author (VARCHAR(255), NOT NULL)
+- publisher (VARCHAR(255))
+- publication_year (INT)
+- category (VARCHAR(100))
+- total_copies (INT, NOT NULL)
+- available_copies (INT, NOT NULL)
+- shelf_location (VARCHAR(50))
+- description (TEXT)
+- cover_image_url (VARCHAR(500))
+- created_at (TIMESTAMP)
+- updated_at (TIMESTAMP)
+borrow_requests
+- id (PK, BIGINT, AUTO_INCREMENT)
+- student_id (FK → students.id, NOT NULL)
+- book_id (FK → books.id, NOT NULL)
+- request_date (TIMESTAMP, NOT NULL)
+- status (ENUM: 'PENDING', 'APPROVED', 'REJECTED', NOT NULL)
+- reviewed_by (FK → librarians.id, NULL)
+- reviewed_at (TIMESTAMP, NULL)
+- rejection_reason (TEXT, NULL)
+- notes (TEXT)
+borrowed_books
+- id (PK, BIGINT, AUTO_INCREMENT)
+- student_id (FK → students.id, NOT NULL)
+- book_id (FK → books.id, NOT NULL)
+- request_id (FK → borrow_requests.id, NULL)
+- borrow_date (DATE, NOT NULL)
+- due_date (DATE, NOT NULL)
+- return_date (DATE, NULL)
+- status (ENUM: 'ACTIVE', 'RETURNED', 'OVERDUE', NOT NULL)
+- issued_by (FK → librarians.id, NOT NULL)
+- returned_to (FK → librarians.id, NULL)
+- notes (TEXT)
+fines
+- id (PK, BIGINT, AUTO_INCREMENT)
+- student_id (FK → students.id, NOT NULL)
+- borrowed_book_id (FK → borrowed_books.id, NOT NULL)
+- amount (DECIMAL(10,2), NOT NULL)
+- fine_date (DATE, NOT NULL)
+- status (ENUM: 'ACTIVE', 'OVERDUE', 'PAID', NOT NULL)
+- payment_date (DATE, NULL)
+- payment_method (VARCHAR(50), NULL)
+- payment_reference (VARCHAR(100), NULL)
+- notes (TEXT)
+wishlists
+- id (PK, BIGINT, AUTO_INCREMENT)
+- student_id (FK → students.id, NOT NULL)
+- book_id (FK → books.id, NOT NULL)
+- added_date (TIMESTAMP, NOT NULL)
+- notified (BOOLEAN, DEFAULT FALSE)
+- UNIQUE(student_id, book_id)
+notifications
+- id (PK, BIGINT, AUTO_INCREMENT)
+- user_id (FK → users.id, NOT NULL)
+- type (ENUM: 'DUE_DATE_REMINDER', 'OVERDUE_ALERT', 'FINE_NOTICE', 'BOOK_AVAILABLE', 'REQUEST_APPROVED', 'REQUEST_REJECTED', NOT NULL)
+- title (VARCHAR(255), NOT NULL)
+- message (TEXT, NOT NULL)
+- is_read (BOOLEAN, DEFAULT FALSE)
+- created_at (TIMESTAMP, NOT NULL)
+- sent_at (TIMESTAMP, NULL)
+system_settings
+- id (PK, BIGINT, AUTO_INCREMENT)
+- setting_key (VARCHAR(100), UNIQUE, NOT NULL)
+- setting_value (TEXT, NOT NULL)
+- description (TEXT)
+- updated_at (TIMESTAMP)
+
+3. Backend API Specifications
+3.1 Authentication & Authorization
+Base URL: /api/v1
+POST /auth/login
+
+Description: Authenticate user and return JWT token
+Request Body:
+
+json  {
+    "email": "string",
+    "password": "string"
+  }
+
+Response (200):
+
+json  {
+    "token": "string",
+    "refreshToken": "string",
+    "user": {
+      "id": "number",
+      "email": "string",
+      "firstName": "string",
+      "lastName": "string",
+      "role": "LIBRARIAN|STUDENT"
+    }
+  }
+
+Errors: 401 (Invalid credentials), 403 (Account suspended)
+
+POST /auth/refresh
+
+Description: Refresh JWT token
+Request Body:
+
+json  {
+    "refreshToken": "string"
+  }
+
+Response (200): Same as login
+
+POST /auth/logout
+
+Description: Invalidate refresh token
+Headers: Authorization: Bearer {token}
+Response (200): Success message
+
+POST /auth/change-password
+
+Description: Change user password
+Headers: Authorization: Bearer {token}
+Request Body:
+
+json  {
+    "currentPassword": "string",
+    "newPassword": "string"
+  }
+
+Response (200): Success message
+
+
+3.2 Book Management
+GET /books
+
+Description: Get paginated list of books with filters
+Access: All authenticated users
+Query Parameters:
+
+page (default: 0)
+size (default: 20)
+search (optional): Search in title, author, ISBN
+category (optional)
+availableOnly (boolean, default: false)
+
+
+Response (200):
+
+json  {
+    "content": [
+      {
+        "id": "number",
+        "isbn": "string",
+        "title": "string",
+        "author": "string",
+        "publisher": "string",
+        "publicationYear": "number",
+        "category": "string",
+        "totalCopies": "number",
+        "availableCopies": "number",
+        "shelfLocation": "string",
+        "description": "string",
+        "coverImageUrl": "string"
+      }
+    ],
+    "totalElements": "number",
+    "totalPages": "number",
+    "currentPage": "number"
+  }
+GET /books/{id}
+
+Description: Get detailed book information
+Response (200): Single book object
+Errors: 404 (Book not found)
+
+POST /books (Librarian only)
+
+Description: Add new book to catalog
+Request Body: Book object (without id)
+Response (201): Created book object
+
+PUT /books/{id} (Librarian only)
+
+Description: Update book information
+Request Body: Book object
+Response (200): Updated book object
+
+DELETE /books/{id} (Librarian only)
+
+Description: Remove book from catalog (soft delete if borrowed)
+Response (204): No content
+
+
+3.3 Borrow Requests
+POST /borrow-requests
+
+Description: Student creates a borrow request
+Access: Student only
+Request Body:
+
+json  {
+    "bookId": "number"
+  }
+
+Response (201):
+
+json  {
+    "id": "number",
+    "studentId": "number",
+    "bookId": "number",
+    "requestDate": "ISO8601 datetime",
+    "status": "PENDING"
+  }
+
+Errors: 400 (Book unavailable, existing pending request), 404 (Book not found)
+
+GET /borrow-requests
+
+Description: Get all borrow requests
+Access: Librarian only
+Query Parameters:
+
+status (optional): PENDING, APPROVED, REJECTED
+studentId (optional)
+page, size
+
+
+Response (200):
+
+json  {
+    "content": [
+      {
+        "id": "number",
+        "student": {
+          "id": "number",
+          "studentId": "string",
+          "firstName": "string",
+          "lastName": "string",
+          "email": "string"
+        },
+        "book": {
+          "id": "number",
+          "title": "string",
+          "author": "string",
+          "isbn": "string"
+        },
+        "requestDate": "ISO8601 datetime",
+        "status": "string",
+        "reviewedBy": "object|null",
+        "reviewedAt": "ISO8601 datetime|null",
+        "rejectionReason": "string|null"
+      }
+    ],
+    "totalElements": "number",
+    "totalPages": "number"
+  }
+GET /borrow-requests/my-requests
+
+Description: Get current student's borrow requests
+Access: Student only
+Response (200): Array of borrow request objects
+
+PUT /borrow-requests/{id}/approve (Librarian only)
+
+Description: Approve borrow request and create borrowed book record
+Request Body:
+
+json  {
+    "borrowPeriodDays": "number"
+  }
+
+Response (200): Updated borrow request + created borrowed book object
+
+PUT /borrow-requests/{id}/reject (Librarian only)
+
+Description: Reject borrow request
+Request Body:
+
+json  {
+    "rejectionReason": "string"
+  }
+
+Response (200): Updated borrow request object
+
+
+3.4 Borrowed Books Management
+GET /borrowed-books
+
+Description: Get all borrowed books
+Access: Librarian only
+Query Parameters:
+
+status: ACTIVE, RETURNED, OVERDUE
+studentId (optional)
+page, size
+
+
+Response (200):
+
+json  {
+    "content": [
+      {
+        "id": "number",
+        "student": "object",
+        "book": "object",
+        "borrowDate": "ISO8601 date",
+        "dueDate": "ISO8601 date",
+        "returnDate": "ISO8601 date|null",
+        "status": "string",
+        "daysUntilDue": "number",
+        "isOverdue": "boolean",
+        "statusColor": "GREEN|YELLOW|RED"
+      }
+    ]
+  }
+GET /borrowed-books/my-books
+
+Description: Get current student's borrowed books
+Access: Student only
+Response (200): Array of borrowed book objects with status colors
+
+PUT /borrowed-books/{id}/return (Librarian only)
+
+Description: Mark book as returned
+Response (200): Updated borrowed book object
+
+GET /borrowed-books/{id}/status-color
+
+Description: Get color-coded status for due date
+Response (200):
+
+json  {
+    "color": "GREEN|YELLOW|RED",
+    "daysUntilDue": "number",
+    "message": "string"
+  }
+
+3.5 Fine Management
+GET /fines
+
+Description: Get all fines
+Access: Librarian only
+Query Parameters:
+
+status: ACTIVE, OVERDUE, PAID
+studentId (optional)
+page, size
+
+
+Response (200):
+
+json  {
+    "content": [
+      {
+        "id": "number",
+        "student": "object",
+        "borrowedBook": "object",
+        "amount": "number",
+        "fineDate": "ISO8601 date",
+        "status": "string",
+        "paymentDate": "ISO8601 date|null",
+        "paymentMethod": "string|null"
+      }
+    ]
+  }
+GET /fines/my-fines
+
+Description: Get current student's fines
+Access: Student only
+Response (200): Array of fine objects
+
+GET /fines/student/{studentId}
+
+Description: Get specific student's fines
+Access: Librarian only
+Response (200): Array of fine objects with summary
+
+POST /fines (Librarian only)
+
+Description: Create fine for overdue book
+Request Body:
+
+json  {
+    "borrowedBookId": "number",
+    "amount": "number",
+    "notes": "string"
+  }
+
+Response (201): Created fine object
+
+PUT /fines/{id}/mark-paid (Librarian only)
+
+Description: Mark fine as paid
+Request Body:
+
+json  {
+    "paymentMethod": "string",
+    "paymentReference": "string"
+  }
+
+Response (200): Updated fine object
+
+
+3.6 Wishlist Management
+GET /wishlists/my-wishlist
+
+Description: Get current student's wishlist
+Access: Student only
+Response (200):
+
+json  [
+    {
+      "id": "number",
+      "book": "object",
+      "addedDate": "ISO8601 datetime",
+      "notified": "boolean"
+    }
+  ]
+POST /wishlists
+
+Description: Add book to wishlist
+Access: Student only
+Request Body:
+
+json  {
+    "bookId": "number"
+  }
+
+Response (201): Created wishlist item
+Errors: 400 (Book already in wishlist, book available)
+
+DELETE /wishlists/{id}
+
+Description: Remove book from wishlist
+Access: Student only
+Response (204): No content
+
+GET /wishlists/by-book/{bookId} (Librarian only)
+
+Description: Get all students who wishlisted a book
+Response (200): Array of wishlist items with student info
+
+
+3.7 Notifications
+GET /notifications
+
+Description: Get user's notifications
+Query Parameters:
+
+unreadOnly (boolean, default: false)
+type (optional)
+page, size
+
+
+Response (200):
+
+json  {
+    "content": [
+      {
+        "id": "number",
+        "type": "string",
+        "title": "string",
+        "message": "string",
+        "isRead": "boolean",
+        "createdAt": "ISO8601 datetime"
+      }
+    ],
+    "unreadCount": "number"
+  }
+PUT /notifications/{id}/mark-read
+
+Description: Mark notification as read
+Response (200): Updated notification object
+
+PUT /notifications/mark-all-read
+
+Description: Mark all notifications as read
+Response (200): Success message
+
+POST /notifications/send (Librarian only)
+
+Description: Send notification to specific student(s)
+Request Body:
+
+json  {
+    "studentIds": ["number"],
+    "type": "string",
+    "title": "string",
+    "message": "string"
+  }
+
+Response (201): Created notifications
+
+
+3.8 User Management
+GET /users/profile
+
+Description: Get current user's profile
+Response (200): User object with role-specific details
+
+PUT /users/profile
+
+Description: Update current user's profile
+Request Body: User object (editable fields only)
+Response (200): Updated user object
+
+GET /students (Librarian only)
+
+Description: Get all students with filters
+Query Parameters: search, department, status, page, size
+Response (200): Paginated student list
+
+GET /students/{id} (Librarian only)
+
+Description: Get student details with borrow history and fines
+Response (200):
+
+json  {
+    "student": "object",
+    "activeBorrows": "array",
+    "borrowHistory": "array",
+    "totalFines": "number",
+    "unpaidFines": "number",
+    "fineStatus": "ACTIVE|OVERDUE|PAID"
+  }
+
+3.9 Dashboard & Analytics
+GET /dashboard/librarian (Librarian only)
+
+Description: Get librarian dashboard statistics
+Response (200):
+
+json  {
+    "totalBooks": "number",
+    "availableBooks": "number",
+    "borrowedBooks": "number",
+    "pendingRequests": "number",
+    "overdueBooks": "number",
+    "totalStudents": "number",
+    "activeStudents": "number",
+    "totalFines": "number",
+    "unpaidFines": "number",
+    "recentActivity": "array"
+  }
+GET /dashboard/student
+
+Description: Get student dashboard statistics
+Response (200):
+
+json  {
+    "activeBorrows": "number",
+    "pendingRequests": "number",
+    "booksInWishlist": "number",
+    "totalFines": "number",
+    "unpaidFines": "number",
+    "borrowHistory": "array",
+    "upcomingDueDates": "array"
+  }
+
+4. Frontend Specifications
+4.1 Librarian Desktop Application (JavaFX)
+4.1.1 Application Architecture
+Design Pattern: Model-View-Controller (MVC)
+Project Structure:
+src/main/java/com/lms/librarian/
+├── Main.java
+├── controller/
+│   ├── LoginController.java
+│   ├── DashboardController.java
+│   ├── BorrowRequestController.java
+│   ├── BorrowedBooksController.java
+│   ├── FineManagementController.java
+│   ├── BookManagementController.java
+│   ├── StudentManagementController.java
+│   └── NotificationController.java
+├── model/
+│   ├── User.java
+│   ├── Book.java
+│   ├── BorrowRequest.java
+│   ├── BorrowedBook.java
+│   ├── Fine.java
+│   ├── Student.java
+│   └── Notification.java
+├── service/
+│   ├── ApiService.java
+│   ├── AuthService.java
+│   ├── BookService.java
+│   ├── BorrowService.java
+│   └── NotificationService.java
+├── util/
+│   ├── HttpClientUtil.java
+│   ├── DateUtil.java
+│   ├── ColorUtil.java
+│   └── ValidationUtil.java
+└── resources/
+    ├── fxml/
+    │   ├── login.fxml
+    │   ├── dashboard.fxml
+    │   ├── borrow-requests.fxml
+    │   ├── borrowed-books.fxml
+    │   ├── fine-management.fxml
+    │   └── book-management.fxml
+    ├── css/
+    │   └── styles.css
+    └── config/
+        └── application.properties
+4.1.2 Key Features & Screens
+1. Login Screen
+
+Email and password fields
+"Remember me" checkbox
+Login button with loading indicator
+Error message display
+
+2. Dashboard
+
+Summary statistics cards:
+
+Pending requests count
+Active borrows count
+Overdue books count
+Total unpaid fines amount
+
+
+Quick actions buttons
+Recent activity feed
+
+3. Borrow Requests Management
+
+TableView with columns:
+
+Request ID
+Student Name & ID
+Book Title
+Request Date
+Status badge
+Actions (Approve/Reject buttons)
+
+
+Filter by status dropdown
+Search bar
+Request details panel
+Approve dialog with borrow period input
+Reject dialog with reason textarea
+
+4. Borrowed Books Management
+
+TableView with columns:
+
+Book Title
+Student Name
+Borrow Date
+Due Date with color indicator
+Days Until Due
+Status
+Actions (Mark Returned button)
+
+
+Color Coding Logic:
+
+🟢 Green background: daysUntilDue >= 4
+🟡 Yellow background: daysUntilDue < 4 && daysUntilDue >= 0
+🔴 Red background: daysUntilDue < 0 (overdue)
+
+
+Filter by status (Active/Overdue/All)
+Search functionality
+Export to CSV/PDF option
+
+5. Fine Management
+
+TableView with columns:
+
+Student Name & ID
+Book Title
+Fine Amount
+Fine Date
+Status (ACTIVE/OVERDUE/PAID)
+Payment Date
+Actions (Mark Paid button)
+
+
+Filter by status tabs
+Total fines summary
+Student fine details view
+Create fine dialog
+
+6. Student Wishlist Viewer
+
+TableView showing:
+
+Student Name
+Wishlisted Book
+Date Added
+
+
+Filter by book availability
+Notify student button
+
+7. Notification Center
+
+Send notification dialog:
+
+Recipient selection (single/multiple students)
+Notification type dropdown
+Title and message fields
+Send button
+
+
+Notification templates
+
+8. Book Management
+
+TableView with all books
+Add/Edit/Delete functionality
+Book details form
+Cover image upload
+
+4.1.3 UI Components & Styling
+Color Scheme:
+
+Primary: #1976D2 (Blue)
+Success/Green: #4CAF50
+Warning/Yellow: #FFC107
+Error/Red: #F44336
+Background: #F5F5F5
+Text: #212121
+
+Custom TableView Cell Factories:
+java// Color-coded due date cell
+public class DueDateCell extends TableCell<BorrowedBook, LocalDate> {
+    @Override
+    protected void updateItem(LocalDate item, boolean empty) {
+        super.updateItem(item, empty);
+        if (empty || item == null) {
+            setText(null);
+            setStyle("");
+        } else {
+            BorrowedBook book = getTableRow().getItem();
+            long daysUntilDue = ChronoUnit.DAYS.between(LocalDate.now(), item);
+            
+            setText(item.toString() + " (" + daysUntilDue + " days)");
+            
+            if (daysUntilDue >= 4) {
+                setStyle("-fx-background-color: #C8E6C9;"); // Green
+            } else if (daysUntilDue >= 0) {
+                setStyle("-fx-background-color: #FFF9C4;"); // Yellow
+            } else {
+                setStyle("-fx-background-color: #FFCDD2;"); // Red
+            }
+        }
+    }
+}
+Status Badge Component:
+
+Custom control for displaying status with appropriate colors
+Used for request status, fine status, etc.
+
+
+4.2 Student Web Portal (React.js)
+4.2.1 Application Architecture
+Project Structure:
+src/
+├── App.jsx
+├── main.jsx
+├── components/
+│   ├── common/
+│   │   ├── Navbar.jsx
+│   │   ├── Sidebar.jsx
+│   │   ├── StatusBadge.jsx
+│   │   ├── DueDateIndicator.jsx
+│   │   ├── LoadingSpinner.jsx
+│   │   └── ErrorMessage.jsx
+│   ├── auth/
+│   │   ├── Login.jsx
+│   │   ├── ChangePassword.jsx
+│   │   └── ProtectedRoute.jsx
+│   ├── dashboard/
+│   │   ├── Dashboard.jsx
+│   │   └── StatCard.jsx
+│   ├── books/
+│   │   ├── BookCatalog.jsx
+│   │   ├── BookCard.jsx
+│   │   ├── BookDetails.jsx
+│   │   └── BookSearch.jsx
+│   ├── borrows/
+│   │   ├── BorrowedBooks.jsx
+│   │   ├── BorrowRequests.jsx
+│   │   └── BorrowRequestCard.jsx
+│   ├── fines/
+│   │   ├── FinesList.jsx
+│   │   └── FineCard.jsx
+│   ├── wishlist/
+│   │   ├── Wishlist.jsx
+│   │   └── WishlistItem.jsx
+│   └── notifications/
+│       ├── NotificationList.jsx
+│       └── NotificationItem.jsx
+├── services/
+│   ├── api.js
+│   ├── authService.js
+│   ├── bookService.js
+│   ├── borrowService.js
+│   ├── fineService.js
+│   └── notificationService.js
+├── context/
+│   ├── AuthContext.jsx
+│   └── NotificationContext.jsx
+├── hooks/
+│   ├── useAuth.js
+│   ├── useBooks.js
+│   └── useNotifications.js
+├── utils/
+│   ├── dateUtils.js
+│   ├── colorUtils.js
+│   └── validators.js
+└── styles/
+    └── global.css
+4.2.2 Key Features & Pages
+1. Login Page
+
+Email and password inputs
+Login button with loading state
+Error message display
+Password visibility toggle
+
+2. Dashboard
+
+Summary cards:
+
+Active Borrows
+Pending Requests
+Wishlist Count
+Total Fines
+
+
+Quick links to main features
+Upcoming due dates widget
+Recent notifications
+
+3. Book Catalog
+
+Grid/List view toggle
+Search bar with filters (category, availability)
+Book cards showing:
+
+Cover image
+Title, Author
+Availability status
+"Request Borrow" button (if available)
+"Add to Wishlist" button (if unavailable)
+
+
+Pagination
+Book details modal
+
+4. My Borrowed Books
+
+Table/Card view of borrowed books with:
+
+Book cover thumbnail
+Title and Author
+Borrow Date
+Due Date with color indicator
+Days remaining
+Status badge
+
+
+Color Coding:
+
+🟢 Green: daysUntilDue >= 4
+🟡 Yellow: daysUntilDue < 4 && daysUntilDue >= 0
+🔴 Red: daysUntilDue < 0 (overdue)
+
+
+Filter by status
+Sort options
+
+5. My Borrow Requests
+
+List of pending/approved/rejected requests
+Request cards showing:
+
+Book details
+Request date
+Status badge (PENDING/APPROVED/REJECTED)
+Rejection reason (if applicable)
+
+
+Cancel pending request option
+
+6. My Fines
+
+Fine cards displaying:
+
+Related book title
+Amount
+Fine date
+Status badge (ACTIVE/OVERDUE/PAID)
+Payment date (if paid)
+
+
+Total unpaid fines summary
+Filter by status tabs
+Fine history
+
+7. My Wishlist
+
+Wishlist items with:
+
+Book cover
+Title, Author
+Date added
+"Available" notification badge
+Remove button
+
+
+Request borrow when available
+
+8. Notifications
+
+Notification list with:
+
+Icon based on type
+Title and message
+Timestamp
+Read/Unread indicator
+
+
+Mark as read functionality
+Filter by type
+Notification badge on nav icon
+
+9. Profile
+
+View/edit profile information
+Change password
+View borrow history
+
+4.2.3 UI Components
+DueDateIndicator Component:
+jsxfunction DueDateIndicator({ dueDate }) {
+  const daysUntilDue = getDaysUntilDue(dueDate);
+  
+  const getColorClass = () => {
+    if (daysUntilDue >= 4) return 'bg-green-100 text-green-800 border-green-300';
+    if (daysUntilDue >= 0) return 'bg-yellow-100 text-yellow-800 border-yellow-300';
+    return 'bg-red-100 text-red-800 border-red-300';
+  };
+  
+  const getMessage = () => {
+    if (daysUntilDue >= 0) return `Due in ${daysUntilDue} days`;
+    return `Overdue by ${Math.abs(daysUntilDue)} days`;
+  };
+  
+  return (
+    <div className={`px-3 py-1 rounded-full border ${getColorClass()}`}>
+      <span className="font-semibold">{getMessage()}</span>
+    </div>
+  );
+}
+StatusBadge Component:
+jsxfunction StatusBadge({ status }) {
+  const statusConfig = {
+    ACTIVE: { color: 'blue', label: 'Active' },
+    PENDING: { color: 'yellow', label: 'Pending' },
+    APPROVED: { color: 'green', label: 'Approved' },
+    REJECTED: { color: 'red', label: 'Rejected' },
+    PAID: { color: 'green', label: 'Paid' },
+    OVERDUE: { color: 'red', label: 'Overdue' }
+  };
+  
+  const config = statusConfig[status];
+  return (
+    <span className={`badge badge-${config.color}`}>RetryClaude does not have the ability to run the code it generates yet.KContinueEditjsx      {config.label}
+    </span>
+  );
+}
+BookCard Component:
+jsxfunction BookCard({ book, onRequestBorrow, onAddToWishlist }) {
+  const isAvailable = book.availableCopies > 0;
+  
+  return (
+    <div className="book-card">
+      <img src={book.coverImageUrl} alt={book.title} />
+      <h3>{book.title}</h3>
+      <p className="author">{book.author}</p>
+      <p className="category">{book.category}</p>
+      <div className="availability">
+        {isAvailable ? (
+          <span className="badge badge-success">
+            {book.availableCopies} Available
+          </span>
+        ) : (
+          <span className="badge badge-error">Not Available</span>
+        )}
+      </div>
+      <div className="actions">
+        {isAvailable ? (
+          <button onClick={() => onRequestBorrow(book.id)}>
+            Request Borrow
+          </button>
+        ) : (
+          <button onClick={() => onAddToWishlist(book.id)}>
+            Add to Wishlist
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+4.2.4 State Management
+AuthContext:
+jsxconst AuthContext = createContext();
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [token, setToken] = useState(localStorage.getItem('token'));
+  const [loading, setLoading] = useState(true);
+  
+  useEffect(() => {
+    if (token) {
+      // Validate token and fetch user profile
+      authService.getProfile(token)
+        .then(setUser)
+        .catch(() => logout())
+        .finally(() => setLoading(false));
+    } else {
+      setLoading(false);
+    }
+  }, [token]);
+  
+  const login = async (credentials) => {
+    const { token, user } = await authService.login(credentials);
+    setToken(token);
+    setUser(user);
+    localStorage.setItem('token', token);
+  };
+  
+  const logout = () => {
+    setToken(null);
+    setUser(null);
+    localStorage.removeItem('token');
+  };
+  
+  return (
+    <AuthContext.Provider value={{ user, token, login, logout, loading }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+NotificationContext:
+jsxconst NotificationContext = createContext();
+
+export function NotificationProvider({ children }) {
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const { token } = useAuth();
+  
+  useEffect(() => {
+    if (token) {
+      fetchNotifications();
+      // Poll for new notifications every 30 seconds
+      const interval = setInterval(fetchNotifications, 30000);
+      return () => clearInterval(interval);
+    }
+  }, [token]);
+  
+  const fetchNotifications = async () => {
+    const data = await notificationService.getNotifications(token);
+    setNotifications(data.content);
+    setUnreadCount(data.unreadCount);
+  };
+  
+  const markAsRead = async (id) => {
+    await notificationService.markAsRead(token, id);
+    fetchNotifications();
+  };
+  
+  return (
+    <NotificationContext.Provider value={{ 
+      notifications, 
+      unreadCount, 
+      markAsRead,
+      refresh: fetchNotifications 
+    }}>
+      {children}
+    </NotificationContext.Provider>
+  );
+}
